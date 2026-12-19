@@ -10,6 +10,8 @@ Moonshift is an original solo social-deduction game. Read the table, decide what
 
 ## Play on Windows
 
+**[Download the portable Windows build](https://github.com/DilettanteMahesh/moonshift/releases/latest).** GitHub Code > Download ZIP is source code, not the game.
+
 **Target:** Windows x64. **Editor:** Unity 6.3, `6000.3.31f1`.
 
 - **Player build:** Extract the Windows build as a folder, keep the executable and supporting files together, then open `Moonshift-Whispers.exe`.
