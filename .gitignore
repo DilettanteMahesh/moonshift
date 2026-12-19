@@ -1,0 +1,44 @@
+# Unity-generated state and local builds
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Dd]ist/
+/[Aa]rtifacts/
+
+# Local match traces and test outputs
+**/Match-Logs/
+**/TestResults/
+*.log
+crashlytics-build.properties
+
+# Local editor/tooling state
+/.vs/
+/.idea/
+/.vscode/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.userprefs
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Credentials are never release assets
+.env
+.env.*
+*.pem
+*.pfx
+
+# Keep Assets/ (including .meta), Packages/ (including the lock), and ProjectSettings/.
+# If a hand-authored test project is released, explicitly unignore its .csproj.
+
+/Windows-Build/
+/*.exe
+/*.zip
