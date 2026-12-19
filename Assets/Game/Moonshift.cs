@@ -21,7 +21,7 @@ public sealed class Moonshift : MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){new GameObject("Moonshift").AddComponent<Moonshift>();}
  void Start(){
-  director=gameObject.AddComponent<MoonDirector>();
+  director=gameObject.AddComponent<MoonDirector>(); if(!director.Configured){local=false; Debug.LogWarning(director.ConfigError);}
   var args=Environment.GetCommandLineArgs();
   smoke=args.Contains("-moon-smoke");aiSmoke=args.Contains("-moon-ai-smoke");
   Application.targetFrameRate=60;QualitySettings.vSyncCount=0;
@@ -158,9 +158,9 @@ public sealed class Moonshift : MonoBehaviour {
   Text(83,376,620,37,"Type questions. NPCs answer using local Qwen.",body);
   if(Btn(83,451,600,58,"FIRST SHIFT   /   Play as a villager",Mint))StartMatch(true);
   if(Btn(83,520,600,54,"SHUFFLE ROLES   /   You could be the wolf",Gold))StartMatch(false);
-  if(Btn(83,594,398,47,local?"LOCAL QWEN 9B   /   ON":"LOCAL QWEN 9B   /   OFF",local?Mint:Dim))local=!local;
+  if(Btn(83,594,398,47,director.Configured?director.ModelLabel+"  /  "+(local?"ON":"OFF"):"AI CONFIG INVALID",local?Mint:Dim,director.Configured))local=!local;
   if(Btn(494,594,189,47,"QUIT",Dim))Application.Quit();
-  Text(83,660,620,35,"Offline on this PC. No account. No model downloads.",meta);
+  Text(83,660,620,35,director.Configured?"Rules mode needs no AI. Edit moonshift.config.json to change models.":"Fix moonshift.config.json, or play without AI.",meta);
  }
  void Board(){
   var phase=game.Stage;
@@ -331,6 +331,15 @@ public sealed class Moonshift : MonoBehaviour {
  }
  IEnumerator Verify(){
   if(smoke){
+   var alternate=MoonConfig.Parse("{\"model\":\"gemma3:4b\",\"port\":11444}");
+   bool invalidPort=false,invalidModel=false,invalidPath=false;
+   try{MoonConfig.Parse("{\"port\":65536}");}catch(FormatException){invalidPort=true;}
+   try{MoonConfig.Parse("{\"model\":\"model:cloud\"}");}catch(FormatException){invalidModel=true;}
+   try{MoonConfig.Parse("{\"model\":\"https://example.invalid/a\"}");}catch(FormatException){invalidPath=true;}
+   bool allowLocal=MoonDirector.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000}]}","gemma3:4b");
+   bool rejectRemote=!MoonDirector.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000,\"remote_host\":\"https://example.invalid\"}]}","gemma3:4b");
+   if(alternate.model!="gemma3:4b"||alternate.Api("tags")!="http://127.0.0.1:11444/api/tags"||!invalidPort||!invalidModel||!invalidPath||!allowLocal||!rejectRemote){Debug.LogError("MOONSHIFT CONFIG FAIL");Application.Quit(14);yield break;}
+   Debug.Log("MOONSHIFT CONFIG PASS: alternate model and port accepted; invalid ports, paths, and remote models rejected.");
    var full=new MoonMatch(160,true);
    for(int j=0;j<103;j++)full.PlayerSays(1,"Numbered public message "+j);
    full.PlayerWhispers(1,"Private smoke marker");

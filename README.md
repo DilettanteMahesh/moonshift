@@ -19,7 +19,9 @@ The standard game needs no account, subscription, model, or Internet connection.
 
 ## Optional local AI
 
-If Ollama is running on the same machine and `qwen3.5:9b` is already installed, enable the **local AI** option in-game. The game uses the numeric loopback address `127.0.0.1`, checks for that exact model, and falls back to its built-in rules if the service is unavailable, times out, or returns an invalid move. Moonshift does not install models or use a cloud AI service. The game still owns the rules and outcome.
+See [Run locally](docs/RUN-LOCAL.md) for build, config, and Ollama storage instructions.
+
+If Ollama is running on the same machine and `qwen3.5:9b` is already installed, enable the **local AI** option in-game. The game uses the numeric loopback address `127.0.0.1`, checks that the exact model and port from moonshift.config.json are usable, and falls back to its built-in rules if the service is unavailable, times out, or returns an invalid move. Moonshift does not install models or use a cloud AI service. The game still owns the rules and outcome.
 
 Whispers are isolated in game logic, not encrypted or protected from someone with access to your computer. Keep local decision logs private unless you review what you are sharing.
 
@@ -32,4 +34,4 @@ From the extracted Windows player folder:
 .\Moonshift-Whispers.exe -moon-ai-smoke
 ```
 
-Run the first command without Ollama to check the built-in game path. Run the second with Ollama and the exact local model ready, and inspect its result before claiming live model use. A fallback is not proof of inference. Version 0.4 was verified on Windows: 340 simulated matches, 100+ transcript lines retained, a real local Whisper reply, five individual ballot explanations, and no private message text in the six trace files. Tests use synthetic data. This repository ships source, not an executable.
+Run the first command without Ollama to check the built-in game path. Run the second with Ollama and the configured local model ready, and inspect its result before claiming live model use. A fallback is not proof of inference. Version 0.4 was verified on Windows: 340 simulated matches, 100+ transcript lines retained, a real local Whisper reply, five individual ballot explanations, and no private message text in the six trace files. Tests use synthetic data. This repository ships source, not an executable.

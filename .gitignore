@@ -42,3 +42,6 @@ Desktop.ini
 /Windows-Build/
 /*.exe
 /*.zip
+
+# Machine-specific Unity cloud settings
+/ProjectSettings/UnityConnectSettings.asset
