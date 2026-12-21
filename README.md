@@ -1,39 +1,61 @@
-# Moonshift
+# Moonshift Whispers
 
 One player. Five computer-controlled neighbors. Find the wolf before the village votes itself out.
 
 Moonshift is an original solo social-deduction game. Read the table, decide what to share, and cast a ballot. After the round, compare what each character said with how they voted.
 
-- **Public table:** Follow the complete in-match public transcript, character moods, and ballots.
-- **Whispers:** Each private conversation goes only to its addressed character's game context. Whispers aren't part of the public transcript.
-- **Decision trail:** Inspect match-local decision summaries with separate files for the game coordinator and each NPC. The logs show scored alternatives and evidence summaries, not a hidden model thought transcript.
+- **Public table** — Follow the conversation, character moods and ballots.
+- **Whispers** — Ask one character a question in a private thread.
+- **Decision trail** — Review each character's scored alternatives and evidence after the match.
 
 ## Play on Windows
 
-**[Download the portable Windows build](https://github.com/DilettanteMahesh/moonshift/releases/latest).** GitHub Code > Download ZIP is source code, not the game.
+[Download the portable Windows x64 player](https://github.com/DilettanteMahesh/moonshift/releases/latest). Extract the entire ZIP and run `Moonshift-Whispers.exe`. Keep the executable, data folders and runtime files together. Select **First Shift** or **Shuffle Roles**. Turn local AI off to play offline.
 
-**Target:** Windows x64. **Editor:** Unity 6.3, `6000.3.31f1`.
+Whispers stay out of the public transcript. The live log viewer and local trace files can reveal private roles during play. Avoid opening them until the match ends and review any excerpts before sharing.
 
-- **Player build:** Extract the Windows build as a folder, keep the executable and supporting files together, then open `Moonshift-Whispers.exe`.
-- **Source project:** Open it in Unity Hub, load the enabled game scene, and press **Play**. To export, use **File → Build Profiles → Windows** and choose a clean output folder.
+## Choose the right build
 
-The standard game needs no account, subscription, model, or Internet connection.
+| Goal | Method | What runs |
+| --- | --- | --- |
+| Play the original release | Extract the portable player | Original Windows binaries |
+| Rebuild the original source | Run `tools\Build-Original-Windows.cmd` from the Windows account using Unity Hub | Commit `2fa0b23`, independent of local edits |
+| Try the current code | Open `Assets/Scenes/Moonshift.unity` in Unity **6000.3.31f1** and press Play | Current checkout, including local changes |
+| Export the current code | Use **File > Build Profiles > Windows** with x64 selected | Development player in a new build folder |
 
-## Optional local AI
+GitHub's **Code > Download ZIP** provides the source tree. The pinned rebuild requires a Git checkout containing the historical commit. For an exact copy of the original ZIP, use the [archive verification command](docs/RUN-LOCAL.md#original-release-and-automated-builds).
 
-See [Run locally](docs/RUN-LOCAL.md) for build, config, and Ollama storage instructions.
+## Optional local dialogue
 
-If Ollama is running on the same machine and `qwen3.5:9b` is already installed, enable the **local AI** option in-game. The game uses the numeric loopback address `127.0.0.1`, checks that the exact model and port from moonshift.config.json are usable, and falls back to its built-in rules if the service is unavailable, times out, or returns an invalid move. Moonshift does not install models or use a cloud AI service. The game still owns the rules and outcome.
+The original player reads `model` and `port` from `moonshift.config.json`. The development source also supports provider selection, generation limits and [configurable scoring weights](docs/RUN-LOCAL.md#configure-providers-and-scoring).
 
-Whispers are isolated in game logic, not encrypted or protected from someone with access to your computer. Keep local decision logs private unless you review what you are sharing.
+For generated replies, start Ollama with the configured model installed locally. The defaults are `qwen3.5:9b` and `127.0.0.1:11434`. Moonshift checks the model listing and never downloads models. If a scheduled request fails, the built-in rules keep the match moving. Direct questions may go unanswered.
+
+## Development
+
+The [architecture guide](docs/ARCHITECTURE.md) describes the four assemblies under `Assets/Game/`. **Gameplay** owns match rules and outcomes. **AI** ranks candidates from each seat's observations. **Services** handles configuration, logging and local dialogue. **UI** schedules turns and renders the board.
+
+Run the same checks as the push and pull request workflow from the repository root with Git, Python 3.10+ and the .NET 11 SDK.
+
+```powershell
+python tools/validate.py
+dotnet run --project Tests/Moonshift.Tests.csproj -c Release
+```
+
+These checks run offline without Unity. The separate **Build original Windows player** workflow requires manual dispatch from `main` on a licensed self-hosted Windows runner. It produces a review artifact and leaves release publication manual.
+
+See [Contributing](CONTRIBUTING.md) for dependency review, Unity metadata and testing guidance.
 
 ## Smoke tests
 
-From the extracted Windows player folder:
+From the extracted player folder, run the offline test to check configuration, transcript retention, whisper isolation and 340 simulated matches.
 
 ```powershell
 .\Moonshift-Whispers.exe -moon-smoke
-.\Moonshift-Whispers.exe -moon-ai-smoke
 ```
 
-Run the first command without Ollama to check the built-in game path. Run the second with Ollama and the configured local model ready, and inspect its result before claiming live model use. A fallback is not proof of inference. Version 0.4 was verified on Windows: 340 simulated matches, 100+ transcript lines retained, a real local Whisper reply, five individual ballot explanations, and no private message text in the six trace files. Tests use synthetic data. This repository ships source, not an executable.
+To verify real generated dialogue separately, start Ollama with the configured model available and run the following command. Check the player log for a successful local reply.
+
+```powershell
+.\Moonshift-Whispers.exe -moon-ai-smoke
+```
