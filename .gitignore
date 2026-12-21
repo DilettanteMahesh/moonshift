@@ -10,6 +10,18 @@
 /[Bb]uilds/
 /[Dd]ist/
 /[Aa]rtifacts/
+/Windows-Build/
+/Moonshift-Windows-x64/
+/Moonshift-Whispers_Data/
+/MonoBleedingEdge/
+/D3D12/
+/UnityPlayer.dll
+/DirectML.dll
+/*.exe
+/*.zip
+/*.zip.sha256
+/*_BurstDebugInformation_DoNotShip/
+/*_BackUpThisFolder_ButDontShipItWithYourGame/
 
 # Local match traces and test outputs
 **/Match-Logs/
@@ -17,15 +29,28 @@
 *.log
 crashlytics-build.properties
 
+# Standalone .NET tests and Python build tools
+/Tests/**/bin/
+/Tests/**/obj/
+/Tests/**/coverage/
+*.trx
+__pycache__/
+*.py[cod]
+/.venv/
+/.pytest_cache/
+
 # Local editor/tooling state
 /.vs/
 /.idea/
 /.vscode/
 *.csproj
+!/Tests/Moonshift.Tests.csproj
 *.sln
 *.slnx
 *.user
 *.userprefs
+*.suo
+*.DotSettings.user
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -33,15 +58,14 @@ Desktop.ini
 # Credentials are never release assets
 .env
 .env.*
+!.env.example
 *.pem
 *.pfx
+*.p12
+*.keystore
 
-# Keep Assets/ (including .meta), Packages/ (including the lock), and ProjectSettings/.
-# If a hand-authored test project is released, explicitly unignore its .csproj.
-
-/Windows-Build/
-/*.exe
-/*.zip
-
-# Machine-specific Unity cloud settings
+# Keep Unity metadata, package locks, project settings and moonshift.config.json.
+# Local Unity cloud, package browser and AI Assistant preferences
 /ProjectSettings/UnityConnectSettings.asset
+/ProjectSettings/PackageManagerSettings.asset
+/ProjectSettings/Packages/com.unity.ai.assistant/Settings.json
