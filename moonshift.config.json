@@ -1,4 +1,23 @@
 {
   "model": "qwen3.5:9b",
-  "port": 11434
+  "port": 11434,
+  "provider": "ollama",
+  "temperature": 0.42,
+  "maxTokens": 96,
+  "timeoutSeconds": 34,
+  "weights": {
+    "variation": 3.3,
+    "memory": 1.4,
+    "priorVote": 1.4,
+    "accusation": 2.1,
+    "pressure": 0.36,
+    "playerTalk": 0.9,
+    "npcTalk": 0.32,
+    "ownStance": 1.9,
+    "wolfCrowd": 0.55,
+    "villageCaution": 1.15,
+    "defendChance": 0.21,
+    "retaliation": 0.8,
+    "checkedPenalty": 6
+  }
 }

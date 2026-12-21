@@ -1,0 +1,7 @@
+MOONSHIFT - PORTABLE WINDOWS x64
+Extract the entire ZIP. Open Moonshift-Whispers.exe inside the extracted folder.
+Keep the EXE, UnityPlayer.dll, and its data/runtime folders together.
+No Unity install is needed.
+Offline play: Select First Shift or Shuffle Roles. Toggle Local AI OFF if you do not have Ollama.
+Optional generated replies: Start Ollama on the same PC, run ollama list, and edit moonshift.config.json with an installed local model tag and the Ollama port. Restart Moonshift. The game only connects to localhost and does not download a model.
+Source: https://github.com/DilettanteMahesh/moonshift

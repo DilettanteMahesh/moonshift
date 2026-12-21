@@ -1,0 +1,30 @@
+name: Build original Windows player
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  player:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64, moonshift-unity]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build pinned player and smoke-test the extracted ZIP
+        id: player
+        run: python tools/build_windows.py
+      - name: Retain verified package for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonshift-Windows-x64-${{ github.run_id }}
+          path: ${{ steps.player.outputs.release }}
+          if-no-files-found: error
+          retention-days: 7

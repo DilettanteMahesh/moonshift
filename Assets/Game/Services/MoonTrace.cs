@@ -1,11 +1,12 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security;
 using System.Text;
 using UnityEngine;
 
-public sealed class MoonTrace
+public sealed class MoonTrace : IMatchTrace
 {
     static readonly Encoding Utf8 = new UTF8Encoding(false);
     static readonly string[] SeatNames = { "Jules", "Mina", "Cal", "Inez", "Sol" };
@@ -49,7 +50,28 @@ public sealed class MoonTrace
     public void Agent(int seat, string evt, string message)
     {
         if (seat < 1 || seat > SeatNames.Length) return;
-        Write(seat.ToString("00",CultureInfo.InvariantCulture) + "-" + SeatNames[seat - 1] + ".log",evt,message);
+        Write(SeatFile(seat),evt,message);
+    }
+
+    static string SeatFile(int seat) =>
+        seat.ToString("00", CultureInfo.InvariantCulture) + "-" + SeatNames[seat - 1] + ".log";
+
+    public string[] ReadRecent(int seat, bool onlyReasons)
+    {
+        if (!Available || seat < 0 || seat > SeatNames.Length)
+            return new[] { "Logging is unavailable for this match." };
+        try
+        {
+            var path = Path.Combine(Folder, seat == 0 ? "orchestrator.log" : SeatFile(seat));
+            if (!File.Exists(path)) return new[] { "No events for this seat yet." };
+            var lines = File.ReadAllLines(path);
+            if (onlyReasons && seat > 0)
+                lines = lines.Where(x => x.Contains("| decision_") || x.Contains("| private_check")
+                    || x.Contains("| mood") || x.Contains("| role")).ToArray();
+            return lines.Skip(Math.Max(0, lines.Length - 15)).Reverse().ToArray();
+        }
+        catch (IOException) { return new[] { "Log temporarily unavailable." }; }
+        catch (UnauthorizedAccessException) { return new[] { "Log access unavailable." }; }
     }
 
     void Write(string file, string evt, string message)

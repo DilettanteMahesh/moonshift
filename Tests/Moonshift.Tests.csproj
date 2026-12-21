@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/Game/Gameplay/*.cs" Link="Gameplay/%(Filename).cs" />
+    <Compile Include="../Assets/Game/AI/*.cs" Link="AI/%(Filename).cs" />
+    <Compile Include="../Assets/Game/Services/*.cs" Link="Services/%(Filename).cs" />
+    <None Include="../moonshift.config.json" Link="moonshift.config.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+{
+  "name": "Moonshift.Services",
+  "references": [
+    "Moonshift.Gameplay",
+    "Moonshift.AI"
+  ],
+  "noEngineReferences": false
+}
