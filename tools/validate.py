@@ -70,6 +70,26 @@ def check_assets(files):
             f"Check enabled scene and GUID in EditorBuildSettings.asset for {SCENE}")
 
 
+def check_modules(files):
+    # Keep the offline decision code independent of Unity and the log implementation.
+    graph = {"AI": [], "Gameplay": ["AI"], "Services": ["Gameplay", "AI"],
+             "UI": ["Gameplay", "Services"]}
+    for module, dependencies in graph.items():
+        name = f"Moonshift.{module}"
+        path = f"Assets/Game/{module}/{name}.asmdef"
+        require(path in files, f"Missing {path}")
+        definition = json.loads(read(path))
+        require(definition.get("name") == name, f"Wrong assembly name in {path}")
+        expected = {f"Moonshift.{item}" for item in dependencies}
+        require(set(definition.get("references", [])) == expected,
+                f"Unexpected dependencies in {path}, expected {sorted(expected)}")
+        if module in ("Gameplay", "AI"):
+            require(definition.get("noEngineReferences") is True, f"{name} must be engine-free")
+    for path in files:
+        if path.startswith("Assets/Game/") and path.endswith(".cs"):
+            require(path.split("/")[2] in graph, f"Unassigned runtime script: {path}")
+
+
 def main():
     listing = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT)
@@ -83,6 +103,7 @@ def main():
             "Expected Unity 6000.3.31f1")
     require("ProjectSettings/ProjectSettings.asset" in files, "Missing ProjectSettings.asset")
     check_assets(files)
+    check_modules(files)
     check_packages()
     check_config()
     print("Moonshift source validation passed.")

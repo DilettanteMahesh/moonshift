@@ -1,4 +1,5 @@
 using System;
+using MoonshiftAI;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -7,7 +8,7 @@ public sealed class MoonMatch {
  public enum Phase { Day, Ballot, VoteResult, Night, End }
  public enum Winner { None, Village, Wolves, Draw }
  public static readonly string[] Names={"You","Jules","Mina","Cal","Inez","Sol"};
- public readonly MoonTrace Trace;
+ public readonly IMatchTrace Trace;
  readonly float[,] doubt=new float[6,6]; readonly float[] pressure=new float[6];
  readonly float[] caution=new float[6];
  readonly int[] votes=new int[6], order=new int[5], ballotReads=new int[6];
@@ -37,6 +38,7 @@ public sealed class MoonMatch {
   public Line(int actor,int target,int day,string kind,string text,bool local){Actor=actor;Target=target;Day=day;Kind=kind;Text=text;Local=local;}
  }
  readonly Random rng;
+ readonly NpcPolicy policy;
  readonly Role[] roles=new Role[6];
  readonly bool[] alive=Enumerable.Repeat(true,6).ToArray();
  readonly int[,] evidence=new int[6,6];
@@ -59,8 +61,11 @@ public sealed class MoonMatch {
  public Role ShownRole(int i){if(i<0||i>=6||!KnownRole(i))throw new InvalidOperationException("Role is private.");return roles[i];}
  public int PrivateCheck(int i)=>evidence[0,i];
  public int LastVote(int i)=>lastVotes[i];
- public MoonMatch(int seed,bool first=false,Role? requested=null,bool log=false){
-  rng=new Random(seed);if(log)Trace=new MoonTrace(seed);
+ public MoonMatch(int seed,bool first=false,Role? requested=null,IMatchTrace trace=null)
+  : this(seed,first,requested,trace,null) {}
+ public MoonMatch(int seed,bool first,Role? requested,IMatchTrace trace,AiWeights weights){
+  policy=new NpcPolicy(weights);
+  rng=new Random(seed);Trace=trace;
   var deck=new List<Role>{Role.Wolf,Role.Seer,Role.Doctor,Role.Villager,Role.Villager,Role.Villager};
   Role? fixedSeat=first?Role.Villager:requested;
   if(fixedSeat.HasValue)deck.Remove(fixedSeat.Value);
@@ -93,8 +98,7 @@ public sealed class MoonMatch {
   if(!Living(to))return;
   int a=Enumerable.Range(1,5).Where(i=>Living(i)&&i!=to).OrderBy(i=>rng.Next()).FirstOrDefault();
   if(a==0)return;
-  bool sway=roles[a]==Role.Wolf||evidence[a,to]==1||stances[0]==1&&a%2==0;
-  if(evidence[a,to]==-1)sway=false;
+  bool sway=policy.React(roles[a]==Role.Wolf,evidence[a,to],stances[0]==1,a);
   Move(a,sway?"SUSPECT":"DEFEND",to,false);
  }
  public bool Apply(int who,string reply){
@@ -218,13 +222,11 @@ public sealed class MoonMatch {
 
  public void Script(int who){
   if(Stage!=Phase.Day||who<1||!Living(who))return;
-  int known=Enumerable.Range(0,6).FirstOrDefault(x=>Living(x)&&evidence[who,x]==1);
-  if(Living(known)&&evidence[who,known]==1){Trace?.Agent(who,"decision_chat","Raised suspicion from my own seer check.");Move(who,"SUSPECT",known,false);return;}
-  var available=Enumerable.Range(0,6).Where(i=>Living(i)&&i!=who).ToArray();
-  if(available.Length==0)return;
-  int p=available.OrderByDescending(i=>Suspicion(who,i)).First();
-  int q=available.Where(i=>evidence[who,i]==-1).DefaultIfEmpty(p).First();
-  bool protect=roles[who]!=Role.Wolf&&q!=p; if(!protect&&rng.NextDouble()<.21){q=available.OrderBy(i=>doubt[who,i]).First();protect=true;} Trace?.Agent(who,"decision_chat",protect?"Defended the lowest-doubt candidate.":"Raised the leading suspicion from my own memory and public moves."); Move(who,protect?"DEFEND":"SUSPECT",protect?q:p,false);
+  var options=Candidates(who);
+  if(options.Length==0)return;
+  var move=policy.Speak(options,roles[who]==Role.Wolf,pressure[who],caution[who],rng);
+  Trace?.Agent(who,"decision_chat",move.reason);
+  Move(who,move.defend?"DEFEND":"SUSPECT",move.target,false);
  }
  public string PrivateView(int actor){
   if(actor<1||!Living(actor)||(Stage!=Phase.Day&&Stage!=Phase.Ballot))throw new InvalidOperationException("Wrong actor or phase.");
@@ -235,27 +237,27 @@ public sealed class MoonMatch {
   var ballots=string.Join(", ",Enumerable.Range(0,6).Where(i=>Living(i)&&votes[i]>=0).Select(i=>i+">"+votes[i]));
   return "Day "+Round+" "+Stage+". You are seat "+actor+" "+Names[actor]+". Your role: "+roles[actor]+". Your own checks: "+(own==""?"none":own)+". Your doubts (higher=suspicious): "+beliefs+". Living seats: "+publicSeats+". Public votes (voter>target): "+ballots+". Recent public events: "+publicLines+". Choose a living seat other than yourself. Wolves try to mislead. Village should question weak accusations. Change your mind if there is a good reason. Never reveal your own role.";
  }
- float Suspicion(int actor,int subject)=>Score(actor,subject,out _);
- float Score(int actor,int subject,out string reason){
-  reason="not a legal target";
-  if(subject==actor||!Living(subject))return -10000;
-  if(evidence[actor,subject]==1){reason="my own seer check confirmed wolf";return 100;}
-  if(evidence[actor,subject]==-1){reason="my own seer check cleared them";return -100;}
-  float variation=(float)rng.NextDouble()*3.3f, memory=doubt[actor,subject]*1.4f;
-  float prior=lastVotes[subject]==actor?1.4f:0f, heat=stanceTo[subject]==actor&&stances[subject]==1?2.1f+pressure[actor]*.36f:0f;
-  float talk=0f;for(int i=0;i<6;i++)if(i!=actor&&Living(i)&&stanceTo[i]==subject)talk+=stances[i]*(i==0?.9f:.32f);
-  float own=stanceTo[actor]==subject?stances[actor]*1.9f:0f;
-  float crowd=Stage==Phase.Ballot&&Count(subject)>=2?(roles[actor]==Role.Wolf?.55f:-1.15f*caution[actor]):0f;
-  reason=FormattableString.Invariant($"memory {memory:+0.0;-0.0;0}, prior vote {prior:0.0}, accusation pressure {heat:0.0}, public talk {talk:+0.0;-0.0;0}, own stance {own:+0.0;-0.0;0}, crowd {crowd:+0.0;-0.0;0}, variation {variation:0.0}");
-  return variation+memory+prior+heat+talk+own+crowd;
+ Candidate[] Candidates(int actor){
+  return Enumerable.Range(0,6).Where(i=>Living(i)&&i!=actor).Select(subject=>{
+   float talk=0f;
+   for(int i=0;i<6;i++)
+    if(i!=actor&&Living(i)&&stanceTo[i]==subject)talk+=stances[i]*policy.TalkWeight(i);
+   return new Candidate {
+    Seat=subject, Evidence=evidence[actor,subject], Doubt=doubt[actor,subject],
+    VotedAgainstMe=lastVotes[subject]==actor,
+    AccusingMe=stanceTo[subject]==actor&&stances[subject]==1,
+    OwnStance=stanceTo[actor]==subject?stances[actor]:0,
+    HasCrowd=Stage==Phase.Ballot&&Count(subject)>=2, Talk=talk
+   };
+  }).ToArray();
  }
  int Choose(int a){
-  var ranked=Enumerable.Range(0,6).Where(j=>Living(j)&&j!=a).Select(j=>{float score=Score(a,j,out string why);return new {j,score,why};}).OrderByDescending(x=>x.score).ToArray();
+  var ranked=policy.Rank(Candidates(a),roles[a]==Role.Wolf,pressure[a],caution[a],rng);
   if(ranked.Length==0)return -1;
   var f=ranked[0];
-  string alt=ranked.Length>1?FormattableString.Invariant($"; runner-up {Names[ranked[1].j]} {ranked[1].score:0.0}"):"";
-  Trace?.Agent(a,"decision_vote",FormattableString.Invariant($"Vote {Names[f.j]} {f.score:0.0} ({f.why}){alt}."));
-  return f.j;
+  string alt=ranked.Length>1?FormattableString.Invariant($"; runner-up {Names[ranked[1].seat]} {ranked[1].score:0.0}"):"";
+  Trace?.Agent(a,"decision_vote",FormattableString.Invariant($"Vote {Names[f.seat]} {f.score:0.0} ({f.reason}){alt}."));
+  return f.seat;
  }
 
  public bool BeginBallot(){
@@ -315,7 +317,7 @@ public sealed class MoonMatch {
  int LivingRole(Role role)=>Enumerable.Range(0,6).Where(i=>Living(i)&&roles[i]==role).DefaultIfEmpty(-1).First();
  int PickNight(int actor,int playerTarget,bool self){
   if(actor<0)return -1;if(actor==0)return playerTarget;
-  return Enumerable.Range(0,6).Where(i=>Living(i)&&(self||actor!=i)).Select(i=>new {i,score=(roles[actor]==Role.Seer&&evidence[actor,i]!=0?-6:0)+rng.NextDouble()+(lastVotes[i]==actor&&roles[actor]==Role.Wolf?.8:0)}).OrderByDescending(x=>x.score).Select(x=>x.i).DefaultIfEmpty(-1).First();
+  return Enumerable.Range(0,6).Where(i=>Living(i)&&(self||actor!=i)).Select(i=>new {i,score=policy.NightScore(rng,roles[actor]==Role.Seer&&evidence[actor,i]!=0,lastVotes[i]==actor&&roles[actor]==Role.Wolf)}).OrderByDescending(x=>x.score).Select(x=>x.i).DefaultIfEmpty(-1).First();
  }
  internal bool NightResult(int attack,int shield,int check,int seer){
   if(Stage!=Phase.Night)return false;

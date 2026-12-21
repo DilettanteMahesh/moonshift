@@ -20,3 +20,16 @@ jobs:
           python-version: "3.12"
       - name: Validate Unity source
         run: python tools/validate.py
+
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - name: Run offline match tests
+        run: dotnet run --project Tests/Moonshift.Tests.csproj -c Release

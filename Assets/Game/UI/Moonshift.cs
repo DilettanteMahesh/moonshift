@@ -2,7 +2,6 @@ using UnityEngine;
 using System;
 using System.Collections;
 using System.Linq;
-using System.IO;
 
 public sealed class Moonshift : MonoBehaviour {
  static readonly Color BG=new Color32(13,20,28,255), Panel=new Color32(22,33,46,255), Tile=new Color32(31,46,60,255), LineColor=new Color32(47,65,82,255), Cream=new Color32(240,237,219,255), Dim=new Color32(162,179,184,255), Mint=new Color32(119,230,194,255), Gold=new Color32(235,185,109,255), Rose=new Color32(249,132,135,255);
@@ -15,7 +14,7 @@ public sealed class Moonshift : MonoBehaviour {
  readonly Vector2[] scroll=new Vector2[6]; readonly float[] previousBottom=new float[6];
  float stopsAt,talkAt,nextAi,logAt; bool logs; int[] talkOrder=new int[0]; string[] logLines=new string[0];
  float Left=>Mathf.Max(0,stopsAt-Time.unscaledTime);
- static readonly string[] LogFiles={"orchestrator.log","01-Jules.log","02-Mina.log","03-Cal.log","04-Inez.log","05-Sol.log"};
+ MoonTrace trace;
  GUIStyle giant,head,body,meta,caption,action,wrap,avatar;
  Texture2D backdrop;
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -51,7 +50,9 @@ public sealed class Moonshift : MonoBehaviour {
   if(logs&&Time.unscaledTime>=logAt){logAt=Time.unscaledTime+.7f;RefreshLogs();}
  }
  void StartMatch(bool starter){
-  game=new MoonMatch(Guid.NewGuid().GetHashCode(),starter,null,true);
+  int seed=Guid.NewGuid().GetHashCode();
+  trace=new MoonTrace(seed);
+  game=new MoonMatch(seed,starter,trace:trace);
   gen++;logs=false;whisper=false;pick=-1;tip="";Array.Clear(scroll,0,6);Array.Clear(previousBottom,0,6);
   StartDay();
  }
@@ -305,12 +306,7 @@ public sealed class Moonshift : MonoBehaviour {
   if(game.Stage==MoonMatch.Phase.Day)StartDay();
  }
  void RefreshLogs(){
-  if(game?.Trace==null){logLines=new[]{"Logging is unavailable for this match."};return;}
-  try{
-   var file=Path.Combine(game.Trace.Folder,LogFiles[logSeat]);
-   if(!File.Exists(file)){logLines=new[]{"No events for this seat yet."};return;}
-   var all=File.ReadAllLines(file);if(onlyReasons&&logSeat>0)all=all.Where(x=>x.Contains("| decision_")||x.Contains("| private_check")||x.Contains("| mood")||x.Contains("| role")).ToArray();logLines=all.Skip(Math.Max(0,all.Length-15)).Reverse().ToArray();
-  }catch(IOException){logLines=new[]{"Log temporarily unavailable."};}catch(UnauthorizedAccessException){logLines=new[]{"Log access unavailable."};}
+  logLines=trace?.ReadRecent(logSeat,onlyReasons)??new[]{"Logging is unavailable for this match."};
  }
  void LogBoard(){
   Fill(new Rect(20,19,1240,762),Panel);Fill(new Rect(20,19,1240,3),Gold);
@@ -321,7 +317,7 @@ public sealed class Moonshift : MonoBehaviour {
    var title=i==0?"ORCHESTRATOR":MoonMatch.Names[i].ToUpperInvariant();
    if(Btn(48+i*198,147,187,44,title,i==logSeat?Gold:Dim)){logSeat=i;RefreshLogs();}
   }
-  Text(48,210,943,30,game.Trace?.Folder??"Local log path unavailable",caption);
+  Text(48,210,943,30,trace?.Folder??"Local log path unavailable",caption);
   if(Btn(1011,204,214,37,onlyReasons?"DECISIONS ONLY":"ALL EVENTS",Gold)){onlyReasons=!onlyReasons;RefreshLogs();}
   for(int i=0;i<logLines.Length;i++){
    Fill(new Rect(47,248+i*30,1185,1),LineColor);
@@ -370,11 +366,12 @@ public sealed class Moonshift : MonoBehaviour {
    Debug.Log("MOONSHIFT SMOKE PASS: 340 native simulations, village and wolf wins, staggered split ballots, defenses changed votes, tied ballots, seer reads and protected nights. Draw seen: "+draw);
   }
   if(aiSmoke){
-   game=new MoonMatch(19,true,null,true);
-   const string input="Between us, is the silver whistle a better lead than Minaâ€™s old vote? Pick one.";
+   trace=new MoonTrace(19);
+   game=new MoonMatch(19,true,trace:trace);
+   const string input="Between us, is the silver whistle a better lead than Mina’s old vote? Pick one.";
    if(!game.PlayerWhispers(1,input)||game.Feed.Any(x=>x.Text.Contains("silver whistle"))||game.WhisperFeed(2).Count!=0||game.DialogueView(2,"").Contains("silver whistle")){Debug.LogError("MOONSHIFT CHAT FAIL: whisper isolation");Application.Quit(7);yield break;}
    Debug.Log("MOONSHIFT CHAT PASS: whisper absent from public feed and other NPC views.");
-   Debug.Log("MOONSHIFT TRACE PATH: "+game.Trace.Folder);
+   Debug.Log("MOONSHIFT TRACE PATH: "+trace.Folder);
    for(int i=0;i<2&&game.DecisionCount<1;i++){
     MoonDirector.Dialogue answer=null;yield return director.Converse(game.WhisperView(1,input),x=>answer=x);
     if(answer!=null&&game.ApplyWhisper(1,answer.move,answer.line,answer.basis)){
