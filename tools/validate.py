@@ -38,6 +38,21 @@ def check_config():
     name = "moonshift.config.json"
     require((ROOT / name).stat().st_size <= 4096, f"{name} exceeds 4 KiB")
     config = json.loads(read(name))
+    require(config.get("provider", "ollama") in ("ollama", "rules"), f"{name}: unknown provider")
+    for key, low, high, default in (("maxTokens", 16, 512, 96), ("timeoutSeconds", 1, 34, 34)):
+        value = config.get(key, default)
+        require(type(value) is int and low <= value <= high, f"{name}: invalid {key}")
+    temperature = config.get("temperature", 0.42)
+    require(type(temperature) in (int, float) and 0 <= temperature <= 2, f"{name}: invalid temperature")
+    weights = config.get("weights", {})
+    require(isinstance(weights, dict), f"{name}: expected weights object")
+    keys = {"variation", "memory", "priorVote", "accusation", "pressure", "playerTalk",
+            "npcTalk", "ownStance", "wolfCrowd", "villageCaution", "defendChance",
+            "retaliation", "checkedPenalty"}
+    for key, value in weights.items():
+        limit = {"defendChance": 1, "checkedPenalty": 10}.get(key, 4)
+        require(key in keys and type(value) in (int, float) and 0 <= value <= limit,
+                f"{name}: invalid weight {key}")
     port = config.get("port")
     require(type(port) is int and 1 <= port <= 65535, f"{name}: invalid port")
     tag = config.get("model")

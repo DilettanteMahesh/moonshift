@@ -20,7 +20,7 @@ public sealed class Moonshift : MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){new GameObject("Moonshift").AddComponent<Moonshift>();}
  void Start(){
-  director=gameObject.AddComponent<MoonDirector>(); if(!director.Configured){local=false; Debug.LogWarning(director.ConfigError);}
+  director=gameObject.AddComponent<MoonDirector>(); local=director.StartLocal; if(!director.Configured)Debug.LogWarning(director.ConfigError);
   var args=Environment.GetCommandLineArgs();
   smoke=args.Contains("-moon-smoke");aiSmoke=args.Contains("-moon-ai-smoke");
   Application.targetFrameRate=60;QualitySettings.vSyncCount=0;
@@ -40,7 +40,7 @@ public sealed class Moonshift : MonoBehaviour {
    if(Time.unscaledTime>=talkAt){
     talkAt=Time.unscaledTime+9f;
     var live=talkOrder.Where(game.Living).ToArray();
-    if(live.Length>0){int actor=live[turnCursor++%live.Length];if(local&&!busy&&Time.unscaledTime>=nextAi&&Left>8){nextAi=Time.unscaledTime+8;Ask(actor,false);}else if(!local)game.Script(actor);}
+    if(live.Length>0){int actor=live[turnCursor++%live.Length];if(local&&!busy&&Time.unscaledTime>=nextAi&&Left>8){nextAi=Time.unscaledTime+8;Ask(actor,false);}else if(!local)Ask(actor,false);}
    }
    break;
   case MoonMatch.Phase.Ballot: game.RevealVotes(1-Left/15f);if(Left<=0)LockVoting();break;
@@ -52,7 +52,7 @@ public sealed class Moonshift : MonoBehaviour {
  void StartMatch(bool starter){
   int seed=Guid.NewGuid().GetHashCode();
   trace=new MoonTrace(seed);
-  game=new MoonMatch(seed,starter,trace:trace);
+  game=director.CreateMatch(seed,starter,trace);
   gen++;logs=false;whisper=false;pick=-1;tip="";Array.Clear(scroll,0,6);Array.Clear(previousBottom,0,6);
   StartDay();
  }
@@ -72,7 +72,7 @@ public sealed class Moonshift : MonoBehaviour {
   if(manual&&asked)return;
   if(local&&busy)return;
   if(manual)asked=true;
-  if(!local){game.Script(seat);return;}
+  if(!local){RunRules(seat);return;}
   StartCoroutine(RunConversation(game,seat,gen,""));
  }
  void SendSpeech(){
@@ -84,25 +84,29 @@ public sealed class Moonshift : MonoBehaviour {
   bool pm=whisper;
   if(pm?!game.PlayerWhispers(to,line):!game.PlayerSays(to,line))return;
   draft="";pick=to;
-  if(!local){tip="Rules mode: local replies are off.";if(!pm)game.Script(to);return;}
+  if(!local){tip="Rules mode: local replies are off.";if(!pm)RunRules(to);return;}
   if(!usedGrace&&Left<16){stopsAt=Time.unscaledTime+16;usedGrace=true;}
   if(busy){queuedSeat=to;queued=line;queuedWhisper=pm;tip="Question queued for "+MoonMatch.Names[to]+".";}
   else {tip="You asked "+MoonMatch.Names[to]+".";StartCoroutine(RunConversation(game,to,gen,line,pm));}
+ }
+ void RunRules(int seat){
+  var match=game;
+  StartCoroutine(director.Router.Respond(match,seat,"",false,false,()=>game==match,_=>{}));
  }
  IEnumerator RunConversation(MoonMatch match,int seat,int generation,string message,bool pm=false){
   busy=true;aiStatus=MoonMatch.Names[seat].ToUpperInvariant()+" IS THINKING";
   match.Trace?.Main("consult","Requesting a local spoken turn for seat "+seat+(message!=""?" in response to player":" during table discussion")+".");
   match.Trace?.Agent(seat,"consult","Used public conversation plus one bounded inclination from my own memory.");
-  MoonDirector.Dialogue response=null;
-  yield return director.Converse(pm?match.WhisperView(seat,message):match.DialogueView(seat,message),answer=>response=answer);
+  var outcome=DialogueRouter.Outcome.Unavailable;
+  yield return director.Router.Respond(match,seat,message,pm,true,()=>game==match&&generation==gen,x=>outcome=x);
   busy=false;
-  if(game!=match||generation!=gen||match.Stage!=MoonMatch.Phase.Day){match.Trace?.Main("late","Ignored a stale reply from seat "+seat);aiStatus=local?"LOCAL AI READY":"RULES ONLY";yield break;}
-  if(response!=null&&(pm?match.ApplyWhisper(seat,response.move,response.line,response.basis):match.ApplySpoken(seat,response.move,response.line,response.basis))){
+  if(outcome==DialogueRouter.Outcome.Stale){match.Trace?.Main("late","Ignored a stale reply from seat "+seat);aiStatus=local?"LOCAL AI READY":"RULES ONLY";yield break;}
+  if(outcome==DialogueRouter.Outcome.Generated){
    aiStatus="LOCAL AI REPLY";
    if(message!="")tip=MoonMatch.Names[seat]+" replied. You can follow up.";
    Debug.Log("MOONSHIFT LIVE CHAT: Accepted local generated reply.");
   }else{
-   if(!pm&&message=="")match.Script(seat);match.Trace?.Agent(seat,"fallback","No fresh valid model reply before the local deadline.");
+   match.Trace?.Agent(seat,"fallback","No fresh valid model reply before the local deadline.");
    aiStatus="RULES FALLBACK";if(message!="")tip="No local reply arrived. The match continues.";
   }
  }
@@ -156,7 +160,7 @@ public sealed class Moonshift : MonoBehaviour {
   Text(78,145,640,106,"MOONSHIFT",giant);
   Text(83,253,600,50,"Six seats. One wolf. No way off the mountain.",head);
   Text(83,331,625,37,"Talk by day. Vote someone out. Survive the night.",body);
-  Text(83,376,620,37,"Type questions. NPCs answer using local Qwen.",body);
+  Text(83,376,620,37,"Enable local AI for generated replies.",body);
   if(Btn(83,451,600,58,"FIRST SHIFT   /   Play as a villager",Mint))StartMatch(true);
   if(Btn(83,520,600,54,"SHUFFLE ROLES   /   You could be the wolf",Gold))StartMatch(false);
   if(Btn(83,594,398,47,director.Configured?director.ModelLabel+"  /  "+(local?"ON":"OFF"):"AI CONFIG INVALID",local?Mint:Dim,director.Configured))local=!local;
@@ -332,8 +336,8 @@ public sealed class Moonshift : MonoBehaviour {
    try{MoonConfig.Parse("{\"port\":65536}");}catch(FormatException){invalidPort=true;}
    try{MoonConfig.Parse("{\"model\":\"model:cloud\"}");}catch(FormatException){invalidModel=true;}
    try{MoonConfig.Parse("{\"model\":\"https://example.invalid/a\"}");}catch(FormatException){invalidPath=true;}
-   bool allowLocal=MoonDirector.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000}]}","gemma3:4b");
-   bool rejectRemote=!MoonDirector.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000,\"remote_host\":\"https://example.invalid\"}]}","gemma3:4b");
+   bool allowLocal=OllamaProvider.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000}]}","gemma3:4b");
+   bool rejectRemote=!OllamaProvider.IsInstalled("{\"models\":[{\"name\":\"gemma3:4b\",\"size\":1000,\"remote_host\":\"https://example.invalid\"}]}","gemma3:4b");
    if(alternate.model!="gemma3:4b"||alternate.Api("tags")!="http://127.0.0.1:11444/api/tags"||!invalidPort||!invalidModel||!invalidPath||!allowLocal||!rejectRemote){Debug.LogError("MOONSHIFT CONFIG FAIL");Application.Quit(14);yield break;}
    Debug.Log("MOONSHIFT CONFIG PASS: alternate model and port accepted; invalid ports, paths, and remote models rejected.");
    var full=new MoonMatch(160,true);
@@ -367,15 +371,16 @@ public sealed class Moonshift : MonoBehaviour {
   }
   if(aiSmoke){
    trace=new MoonTrace(19);
-   game=new MoonMatch(19,true,trace:trace);
-   const string input="Between us, is the silver whistle a better lead than Mina’s old vote? Pick one.";
+   game=director.CreateMatch(19,true,trace);
+   const string input="Between us, is the silver whistle a better lead than Minaâ€™s old vote? Pick one.";
    if(!game.PlayerWhispers(1,input)||game.Feed.Any(x=>x.Text.Contains("silver whistle"))||game.WhisperFeed(2).Count!=0||game.DialogueView(2,"").Contains("silver whistle")){Debug.LogError("MOONSHIFT CHAT FAIL: whisper isolation");Application.Quit(7);yield break;}
    Debug.Log("MOONSHIFT CHAT PASS: whisper absent from public feed and other NPC views.");
    Debug.Log("MOONSHIFT TRACE PATH: "+trace.Folder);
    for(int i=0;i<2&&game.DecisionCount<1;i++){
-    MoonDirector.Dialogue answer=null;yield return director.Converse(game.WhisperView(1,input),x=>answer=x);
-    if(answer!=null&&game.ApplyWhisper(1,answer.move,answer.line,answer.basis)){
-     Debug.Log("MOONSHIFT CHAT PASS: typed player input received a real local reply: "+answer.line);
+    var outcome=DialogueRouter.Outcome.Unavailable;
+    yield return director.Router.Respond(game,1,input,true,local,()=>true,x=>outcome=x);
+    if(outcome==DialogueRouter.Outcome.Generated){
+     Debug.Log("MOONSHIFT CHAT PASS: typed player input received a real local reply.");
     }
    }
    if(game.DecisionCount<1){Debug.LogError("MOONSHIFT CHAT FAIL: no local dialogue");Application.Quit(6);yield break;}

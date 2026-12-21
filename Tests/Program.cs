@@ -1,13 +1,14 @@
 using UnityEngine;
 using static MoonMatch;
 
-internal static class Program
+internal static partial class Program
 {
     static readonly int[] Seats = Enumerable.Range(0, 6).ToArray();
 
     static int Main()
     {
-        Action[] tests = { HiddenRoles, IllegalMoves, Transcript, WhisperIsolation, TraceReader, Simulations };
+        Action[] tests = { HiddenRoles, IllegalMoves, Transcript, WhisperIsolation, TraceReader, Simulations,
+                           Configuration, PolicyWeights, ProviderRouting, OllamaRequests };
         int failed = 0;
         foreach (var test in tests)
         {
